@@ -7,7 +7,7 @@ USAGE GUIDE (mirrors your JS flow, but for a native Android app)
 ---------------------------------------
 1) Initialize the API (keep one per process)
 ---------------------------------------
-final KeywordDetectionAPI api = new KeywordDetectionAPI(appContext);
+final WakeWordDetectionAPI api = new WakeWordDetectionAPI(appContext);
 
 // Optional: register one global listener for ALL instances
 api.setOnKeywordDetectionListener((instanceId, phrase) -> {
@@ -20,15 +20,15 @@ api.setOnKeywordDetectionListener((instanceId, phrase) -> {
 2) Build your instance configuration(s)
 ---------------------------------------
 // Example: two models in ONE "multi_model_instance"
-List<KeywordDetectionAPI.InstanceConfig> configs = new ArrayList<>();
-configs.add(new KeywordDetectionAPI.InstanceConfig(
+List<WakeWordDetectionAPI.InstanceConfig> configs = new ArrayList<>();
+configs.add(new WakeWordDetectionAPI.InstanceConfig(
         "hey_lookdeep.dm",
         0.99f,
         4,
         false,     // sticky (kept for parity; the library constructor doesn't use it)
         1000L      // msBetweenCallbacks (debounce between repeated detections)
 ));
-configs.add(new KeywordDetectionAPI.InstanceConfig("need_help_now.dm", 0.99f, 4, false, 1000L));
+configs.add(new WakeWordDetectionAPI.InstanceConfig("need_help_now.dm", 0.99f, 4, false, 1000L));
 
 ---------------------------------------
 3) Create the instance (multi-model or single-model)
@@ -109,11 +109,10 @@ NOTES:
 ## Your own audio (no microphone)
 
 If your app already captures the microphone, you can pass in the audio you already have. These calls never
-open the microphone.
+open the microphone. Full guide, with setup and all calls: [EXTERNAL_AUDIO_API.md](EXTERNAL_AUDIO_API.md).
 
 - **Audio format:** 16 kHz, mono, 16-bit PCM (`short[]`), in chunks of any size.
-- **Where:** `WakeWordDetectionAPI` in the `android` module. Needs `keyworddetection` 1.0.13 or newer, which is
-  already in `android/libs`.
+- **Where:** `WakeWordDetectionAPI` in the `android` module, with the AAR in `android/libs`.
 
 Create the instance and set the license as usual. Then you have two options.
 

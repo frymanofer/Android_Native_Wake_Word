@@ -344,7 +344,7 @@ public class WakeWordDetectionAPI {
     // ===================== Your own audio (your app owns the microphone) =====================
     // Audio: 16 kHz, mono, 16-bit PCM (short[]), any chunk size. These calls never open the
     // microphone and cannot run while startKeywordDetection() is running on the same instance.
-    // See wake_word_detection_api.md, "Your own audio (no microphone)".
+    // See EXTERNAL_AUDIO_API.md.
 
     /**
      * Optional one-time warm-up of the own-audio calls (loads and warms up the models, ~0.3 s).
@@ -431,6 +431,38 @@ public class WakeWordDetectionAPI {
     }
 
     /**
+     * True while the VAD gate of own-audio streaming is working. False when streaming is not running,
+     * was started without the gate, or the VAD model (from layer1.dm) is missing; then every frame is scored.
+     *
+     * @throws IllegalStateException if instance does not exist
+     */
+    public boolean isExternalVadGateActive(@NonNull String instanceId) {
+        return requireInstance(instanceId).isExternalVadGateActive();
+    }
+
+    /**
+     * True between startKeywordDetectionExternal() and stopKeywordDetectionExternal().
+     *
+     * @throws IllegalStateException if instance does not exist
+     */
+    public boolean isKeywordDetectionExternalRunning(@NonNull String instanceId) {
+        return requireInstance(instanceId).isExternalStreaming();
+    }
+
+    /**
+     * Silence appended after the clip in detectOnce(), so a wake word that ends right at the end of
+     * the clip still gets its frames. 0..3000 ms, default 1000.
+     *
+     * @throws IllegalStateException if instance does not exist
+     */
+    public void setExternalOneShotTailPadMs(@NonNull String instanceId, int ms) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            detector.setExternalOneShotTailPadMs(ms);
+        }
+    }
+
+    /**
      * Fetch the internal recording WAV path/string for an instance.
      *
      * @return recording WAV string (implementation-defined by your library)
@@ -445,7 +477,7 @@ public class WakeWordDetectionAPI {
     }
 
     /**
-     * Destroy an instance and stop listening if active.
+     * Destroy an instance: stops microphone and own-audio detection and releases its models.
      *
      * @throws IllegalStateException if instance does not exist
      */
@@ -456,9 +488,9 @@ public class WakeWordDetectionAPI {
         }
         synchronized (detector) {
             try {
-                detector.stopListening();
-            } catch (Throwable ignored) {
-                // no-op
+                detector.close();   // also stops listening and own-audio streaming
+            } catch (Throwable t) {
+                Log.w(TAG, "destroyInstance(" + instanceId + "): " + t.getMessage());
             }
         }
         Log.d(TAG, "Destroyed instance: " + instanceId);

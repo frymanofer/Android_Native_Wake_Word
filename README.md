@@ -119,8 +119,7 @@ the microphone. There are two modes:
 - **Streaming** `pushAudio(...)`: continuous detection, with an optional voice-activity gate that saves CPU
   in silence.
 
-See ["Your own audio (no microphone)"](wake_word_detection_api.md#your-own-audio-no-microphone) in
-wake_word_detection_api.md.
+See [EXTERNAL_AUDIO_API.md](EXTERNAL_AUDIO_API.md) for setup, code and rules.
 
 # WakeWordDetectionAPI Documentation
 
@@ -131,7 +130,7 @@ USAGE GUIDE (mirrors your JS flow, but for a native Android app)
 ---------------------------------------
 1) Initialize the API (keep one per process)
 ---------------------------------------
-final KeywordDetectionAPI api = new KeywordDetectionAPI(appContext);
+final WakeWordDetectionAPI api = new WakeWordDetectionAPI(appContext);
 
 // Optional: register one global listener for ALL instances
 api.setOnKeywordDetectionListener((instanceId, phrase) -> {
@@ -144,15 +143,15 @@ api.setOnKeywordDetectionListener((instanceId, phrase) -> {
 2) Build your instance configuration(s)
 ---------------------------------------
 // Example: two models in ONE "multi_model_instance"
-List<KeywordDetectionAPI.InstanceConfig> configs = new ArrayList<>();
-configs.add(new KeywordDetectionAPI.InstanceConfig(
+List<WakeWordDetectionAPI.InstanceConfig> configs = new ArrayList<>();
+configs.add(new WakeWordDetectionAPI.InstanceConfig(
         "hey_lookdeep.dm",
         0.99f,
         4,
         false,     // sticky (kept for parity; the library constructor doesn't use it)
         1000L      // msBetweenCallbacks (debounce between repeated detections)
 ));
-configs.add(new KeywordDetectionAPI.InstanceConfig("need_help_now.dm", 0.99f, 4, false, 1000L));
+configs.add(new WakeWordDetectionAPI.InstanceConfig("need_help_now.dm", 0.99f, 4, false, 1000L));
 
 ---------------------------------------
 3) Create the instance (multi-model or single-model)
