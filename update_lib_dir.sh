@@ -13,7 +13,7 @@ sha1sum keyworddetection-1.0.0.pom > keyworddetection-1.0.0.pom.sha1
 cd -
 
 # Navigate to the directory containing your .aar and .pom files
-cd android_min_footprint/libs/com/davoice/keyworddetection/1.0.0/
+cd android_min_footprint/libs/com/davoice/keyworddetection-lowfp/1.0.7/
 
 # Generate checksums for the .aar file
 md5sum keyworddetection-1.0.0.aar > keyworddetection-1.0.0.aar.md5

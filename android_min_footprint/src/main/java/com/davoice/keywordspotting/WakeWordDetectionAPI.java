@@ -2,11 +2,14 @@ package com.davoice.keywordspotting;
 
 import android.content.Context;
 import android.util.Log;
+import org.json.JSONObject;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import java.util.Iterator;
 
 import com.davoice.keywordsdetection.keywordslibrary.KeyWordsDetection;
+import com.davoice.keywordsdetection.keywordslibrary.LicenseInfo;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import ai.onnxruntime.OrtException;
 
 /**
- * KeywordDetectionAPI
+ * WakeWordDetectionAPI
  *
  * A lightweight, native (non-React) manager for multiple KeyWordsDetection instances,
  * addressed by string IDs. Each instance can be single-model or multi-model.
@@ -25,9 +28,9 @@ import ai.onnxruntime.OrtException;
  * Thread-safety: public mutating methods synchronize on the per-instance object
  * and the manager keeps instances in a ConcurrentHashMap.
  */
-public class KeywordDetectionAPI {
+public class WakeWordDetectionAPI {
 
-    private static final String TAG = "KeywordDetectionAPI";
+    private static final String TAG = "WakeWordDetectionAPI";
 
     /** Listener for keyword detections (fired when detected==true). */
     public interface OnKeywordDetectionListener {
@@ -61,6 +64,62 @@ public class KeywordDetectionAPI {
             this.msBetweenCallbacks = msBetweenCallbacks;
         }
     }
+    
+    public @NonNull String setKeywordDetectionLicensesJsonWithReport(@NonNull String instanceId,
+                                                                    @NonNull String licensesJson) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            JSONObject out = new JSONObject();
+            try {
+                JSONObject root = new JSONObject(licensesJson);
+                int v = root.optInt("v", 0);
+
+                out.put("v", v);
+                out.put("instanceId", instanceId);
+
+                if (v != 1) {
+                    out.put("okAll", false);
+                    out.put("error", "unsupported_version");
+                    return out.toString();
+                }
+
+                JSONObject licenses = root.getJSONObject("licenses");
+                JSONObject modelsOut = new JSONObject();
+
+                boolean okAll = true;
+                Iterator<String> it = licenses.keys();
+                while (it.hasNext()) {
+                    String modelName = it.next();
+                    String licenseKey = licenses.getString(modelName);
+
+                    // IMPORTANT: change low-level to return LicenseInfo
+                    LicenseInfo info = detector.setLicenseKeyPerModelInfo(modelName, licenseKey);
+
+                    JSONObject mi = new JSONObject();
+                    boolean valid = (info != null && info.valid);
+
+                    mi.put("valid", valid);
+                    mi.put("perpetual", info != null && info.perpetual);
+                    mi.put("expMillis", info != null ? info.expMillis : 0L);
+                    mi.put("fileBound", info != null && info.fileBound);
+                    mi.put("reason", (info != null && info.reason != null) ? info.reason : "error");
+
+                    okAll &= valid;
+                }
+
+                out.put("okAll", okAll);
+                out.put("models", modelsOut);
+                return out.toString();
+
+            } catch (Exception e) {
+                try {
+                    out.put("okAll", false);
+                    out.put("error", "parse_error");
+                } catch (Exception ignored) {}
+                return out.toString();
+            }
+        }
+    }
 
     private final Context appContext;
     private final Map<String, KeyWordsDetection> instances = new ConcurrentHashMap<>();
@@ -69,7 +128,7 @@ public class KeywordDetectionAPI {
     /**
      * @param context Any context; the ApplicationContext is retained internally.
      */
-    public KeywordDetectionAPI(@NonNull Context context) {
+    public WakeWordDetectionAPI(@NonNull Context context) {
         this.appContext = context.getApplicationContext();
     }
 
@@ -103,8 +162,30 @@ public class KeywordDetectionAPI {
             throw new IllegalStateException("Instance already exists: " + instanceId);
         }
 
-        boolean fastSession = false; // change to true to minimize latency
-        KeyWordsDetection detector = new KeyWordsDetection(appContext, modelName, threshold, bufferCnt, fastSession);
+        
+
+        /****
+         * This is the signature for the constructor.
+         * Single Model
+        public KeyWordsDetection(Context context, String modelPath, float threshold, int buffer_cnt)
+        throws OrtException, SecurityException {
+            this(
+                context,
+                new String[]{modelPath},
+                new float[]{threshold},
+                new int[]{buffer_cnt},
+                new long[]{2000L}
+            );
+        }
+    
+         * Multi Model
+        // Constructor with multiple model paths
+        public KeyWordsDetection(Context context, String[] modelPaths, float[] thresholds, int[] bufferCnts, long[] msBetweenCallback)
+            throws OrtException, SecurityException {
+
+        ****/
+
+        KeyWordsDetection detector = new KeyWordsDetection(appContext, modelName, threshold, bufferCnt);
         // Bridge library callback -> API listener
         detector.initialize((detected, modelFromCallback) -> {
             if (detected) {
@@ -140,8 +221,7 @@ public class KeywordDetectionAPI {
             msBetweenCallback.length != size) {
             throw new IllegalArgumentException("All input arrays must have the same non-zero length.");
         }
-        boolean fastSession = false; // change to true to minimize latency
-        KeyWordsDetection detector = new KeyWordsDetection(appContext, modelPaths, thresholds, bufferCnts, msBetweenCallback, fastSession);
+        KeyWordsDetection detector = new KeyWordsDetection(appContext, modelPaths, thresholds, bufferCnts, msBetweenCallback);
         detector.initialize((detected, modelFromCallback) -> {
             if (detected) {
                 OnKeywordDetectionListener l = globalListener;
@@ -235,32 +315,6 @@ public class KeywordDetectionAPI {
     }
 
     /**
-     * Start keyword detection external with a threshold override.
-     *
-     * @throws IllegalStateException if instance does not exist
-     * @throws OrtException          if thrown by underlying ORT calls
-     */
-    public void startKeywordDetectionExternal(@NonNull String instanceId, float threshold) throws OrtException {
-        KeyWordsDetection detector = requireInstance(instanceId);
-        synchronized (detector) {
-            detector.startListeningExternalAudio(threshold);
-            Log.d(TAG, "Started detection: " + instanceId + " (threshold=" + threshold + ")");
-        }
-    }
-
-
-    /**
-     * Pushes the external frame to detect.
-     */
-
-    public void pushNextFrame(@NonNull String instanceId, short[] pcm, int length) {
-        KeyWordsDetection detector = requireInstance(instanceId);
-        synchronized (detector) {
-            detector.pushNextFrame(pcm, length);
-        }
-    }
-
-    /**
      * Start keyword detection with a threshold override.
      *
      * @throws IllegalStateException if instance does not exist
@@ -287,6 +341,127 @@ public class KeywordDetectionAPI {
         }
     }
 
+    // ===================== Your own audio (your app owns the microphone) =====================
+    // Audio: 16 kHz, mono, 16-bit PCM (short[]), any chunk size. These calls never open the
+    // microphone and cannot run while startKeywordDetection() is running on the same instance.
+    // See EXTERNAL_AUDIO_API.md.
+
+    /**
+     * Optional one-time warm-up of the own-audio calls (loads and warms up the models, ~0.3 s).
+     * Without it, the first own-audio call does it.
+     */
+    public boolean warmUpExternalAudio(@NonNull String instanceId) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            return detector.warmUpExternalAudio();
+        }
+    }
+
+    /**
+     * Checks one clip, typically ~2 s that may contain the wake word. Synchronous (call it off the
+     * UI thread); the detection listener is NOT called -- read the result. Calls are independent.
+     *
+     * @throws IllegalStateException if instance does not exist
+     */
+    @NonNull
+    public KeyWordsDetection.ExternalDetectionResult detectOnce(@NonNull String instanceId,
+                                                                @NonNull short[] pcm, int length) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            return detector.detectOnce(pcm, length);
+        }
+    }
+
+    /**
+     * Starts detection on audio you push with {@link #pushAudio}. Detections arrive on the
+     * listener, on the thread that called pushAudio(). With useVadGate the wake word models run
+     * only while voice activity is detected (much less CPU in silence).
+     *
+     * @return false if it could not start (not licensed, microphone detection running, ...)
+     * @throws IllegalStateException if instance does not exist
+     */
+    public boolean startKeywordDetectionExternal(@NonNull String instanceId, boolean useVadGate) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            boolean ok = detector.startExternalStreaming(useVadGate);
+            Log.d(TAG, "Started own-audio detection: " + instanceId + " (VAD gate " + useVadGate
+                    + (useVadGate ? ", active " + detector.isExternalVadGateActive() : "") + ", ok " + ok + ")");
+            return ok;
+        }
+    }
+
+    /**
+     * Pushes 16 kHz mono PCM16 audio (any length; partial 80 ms frames are kept for the next call).
+     * Runs the models on the calling thread: use a worker thread.
+     *
+     * @throws IllegalStateException if instance does not exist
+     */
+    public void pushAudio(@NonNull String instanceId, @NonNull short[] pcm, int length) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            detector.pushAudio(pcm, length);
+        }
+    }
+
+    /**
+     * Stops own-audio detection (later pushAudio() calls are ignored).
+     *
+     * @throws IllegalStateException if instance does not exist
+     */
+    public void stopKeywordDetectionExternal(@NonNull String instanceId) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            detector.stopExternalStreaming();
+            Log.d(TAG, "Stopped own-audio detection: " + instanceId);
+        }
+    }
+
+    /**
+     * VAD gate of own-audio detection (defaults 0.4 / 2500 ms / 1000 ms, as the microphone mode).
+     *
+     * @param speechThreshold voice probability that counts as speech (lower it for quiet input)
+     * @param hangoverMs      how long the wake word models keep running after the last speech
+     * @param preRollMs       audio from before the speech onset processed when the gate opens
+     */
+    public void setExternalVadGate(@NonNull String instanceId, float speechThreshold, int hangoverMs, int preRollMs) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            detector.setExternalVadGate(speechThreshold, hangoverMs, preRollMs);
+        }
+    }
+
+    /**
+     * True while the VAD gate of own-audio streaming is working. False when streaming is not running,
+     * was started without the gate, or the VAD model (from layer1.dm) is missing; then every frame is scored.
+     *
+     * @throws IllegalStateException if instance does not exist
+     */
+    public boolean isExternalVadGateActive(@NonNull String instanceId) {
+        return requireInstance(instanceId).isExternalVadGateActive();
+    }
+
+    /**
+     * True between startKeywordDetectionExternal() and stopKeywordDetectionExternal().
+     *
+     * @throws IllegalStateException if instance does not exist
+     */
+    public boolean isKeywordDetectionExternalRunning(@NonNull String instanceId) {
+        return requireInstance(instanceId).isExternalStreaming();
+    }
+
+    /**
+     * Silence appended after the clip in detectOnce(), so a wake word that ends right at the end of
+     * the clip still gets its frames. 0..3000 ms, default 1000.
+     *
+     * @throws IllegalStateException if instance does not exist
+     */
+    public void setExternalOneShotTailPadMs(@NonNull String instanceId, int ms) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            detector.setExternalOneShotTailPadMs(ms);
+        }
+    }
+
     /**
      * Fetch the internal recording WAV path/string for an instance.
      *
@@ -302,7 +477,7 @@ public class KeywordDetectionAPI {
     }
 
     /**
-     * Destroy an instance and stop listening if active.
+     * Destroy an instance: stops microphone and own-audio detection and releases its models.
      *
      * @throws IllegalStateException if instance does not exist
      */
@@ -313,9 +488,9 @@ public class KeywordDetectionAPI {
         }
         synchronized (detector) {
             try {
-                detector.stopListening();
-            } catch (Throwable ignored) {
-                // no-op
+                detector.close();   // also stops listening and own-audio streaming
+            } catch (Throwable t) {
+                Log.w(TAG, "destroyInstance(" + instanceId + "): " + t.getMessage());
             }
         }
         Log.d(TAG, "Destroyed instance: " + instanceId);
@@ -350,7 +525,7 @@ USAGE GUIDE (mirrors your JS flow, but for a native Android app)
 ---------------------------------------
 1) Initialize the API (keep one per process)
 ---------------------------------------
-final KeywordDetectionAPI api = new KeywordDetectionAPI(appContext);
+final WakeWordDetectionAPI api = new WakeWordDetectionAPI(appContext);
 
 // Optional: register one global listener for ALL instances
 api.setOnKeywordDetectionListener((instanceId, phrase) -> {
@@ -363,15 +538,15 @@ api.setOnKeywordDetectionListener((instanceId, phrase) -> {
 2) Build your instance configuration(s)
 ---------------------------------------
 // Example: two models in ONE "multi_model_instance"
-List<KeywordDetectionAPI.InstanceConfig> configs = new ArrayList<>();
-configs.add(new KeywordDetectionAPI.InstanceConfig(
+List<WakeWordDetectionAPI.InstanceConfig> configs = new ArrayList<>();
+configs.add(new WakeWordDetectionAPI.InstanceConfig(
         "hey_lookdeep.dm", // change to the dm file you got from davoice
         0.99f, // Threshold
         4,     // Buffer_cnt
         false,     // sticky (kept for parity; the library constructor doesn't use it)
         1000L      // msBetweenCallbacks (debounce between repeated detections)
 ));
-configs.add(new KeywordDetectionAPI.InstanceConfig("need_help_now.dm", 0.99f, 4, false, 1000L));
+configs.add(new WakeWordDetectionAPI.InstanceConfig("need_help_now.dm", 0.99f, 4, false, 1000L));
 
 ---------------------------------------
 3) Create the instance (multi-model or single-model)
