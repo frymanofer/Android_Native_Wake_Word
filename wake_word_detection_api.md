@@ -73,6 +73,11 @@ Your global OnKeywordDetectionListener above will be called with:
 String wavInfoOrPath = api.getRecordingWav("multi_model_instance");
 Log.d("KWDemo", "recordingWav=" + wavInfoOrPath);
 
+// The library saves the audio that triggered each detection (on by default).
+// To stop saving it (any time after createInstance; files already saved are kept):
+api.setDetectionAudioRecording("multi_model_instance", false);
+boolean saving = api.isDetectionAudioRecordingEnabled("multi_model_instance"); // false
+
 ---------------------------------------
 9) Stop detection
 ---------------------------------------

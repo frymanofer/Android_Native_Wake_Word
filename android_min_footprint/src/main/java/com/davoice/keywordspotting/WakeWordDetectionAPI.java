@@ -477,6 +477,22 @@ public class WakeWordDetectionAPI {
     }
 
     /**
+     * Turns saving the audio that triggered each detection (a WAV file per detection,
+     * returned by getRecordingWav()) on or off. On by default. Can be called at any time,
+     * before or after startKeywordDetection; takes effect immediately. Files already saved are kept.
+     */
+    public void setDetectionAudioRecording(@NonNull String instanceId, boolean enabled) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        detector.setDetectionAudioRecording(enabled);
+    }
+
+    /** Returns true if the detection audio is being saved (see setDetectionAudioRecording). */
+    public boolean isDetectionAudioRecordingEnabled(@NonNull String instanceId) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        return detector.isDetectionAudioRecordingEnabled();
+    }
+
+    /**
      * Destroy an instance: stops microphone and own-audio detection and releases its models.
      *
      * @throws IllegalStateException if instance does not exist
