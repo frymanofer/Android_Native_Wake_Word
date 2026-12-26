@@ -417,7 +417,7 @@ public class WakeWordDetectionAPI {
     }
 
     /**
-     * VAD gate of own-audio detection (defaults 0.4 / 2500 ms / 1000 ms, as the microphone mode).
+     * VAD gate of own-audio detection (defaults 0.4 / 1250 ms / 960 ms, as the microphone mode).
      *
      * @param speechThreshold voice probability that counts as speech (lower it for quiet input)
      * @param hangoverMs      how long the wake word models keep running after the last speech
@@ -460,6 +460,62 @@ public class WakeWordDetectionAPI {
         synchronized (detector) {
             detector.setExternalOneShotTailPadMs(ms);
         }
+    }
+
+    // ---- Detection settings (2026-12-26). Change them while the instance is not listening or streaming. ----
+
+    /** Recovery next to exact digital silence (noise suppression, a gated or muted microphone). Default true;
+     *  false gives exactly the earlier scores. */
+    public void setNSRecover(@NonNull String instanceId, boolean enabled) {
+        requireInstance(instanceId).setNSRecover(enabled);
+    }
+
+    public boolean getNSRecover(@NonNull String instanceId) {
+        return requireInstance(instanceId).getNSRecover();
+    }
+
+    /** "LOW_CPU_DETECTION" (default), "BALANCED_CPU_DETECTION", "DEEPER_DETECTION" or "DEEPEST_DETECTION":
+     *  deeper modes find more wake words at about 2x / 4x / 8x the CPU. Returns false while running. */
+    public boolean setDetectionMode(@NonNull String instanceId, @NonNull String mode) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            return detector.setDetectionMode(mode);
+        }
+    }
+
+    public @NonNull String getDetectionMode(@NonNull String instanceId) {
+        return requireInstance(instanceId).getDetectionMode().name();
+    }
+
+    /** VAD gate when speech starts after a quiet period: "GATE_RESET" (default), "GATE_HANGOVER_WINDOW" or
+     *  "GATE_KEEP_HISTORY". Returns false while running. */
+    public boolean setVadGateMode(@NonNull String instanceId, @NonNull String mode) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            return detector.setVadGateMode(mode);
+        }
+    }
+
+    public @NonNull String getVadGateMode(@NonNull String instanceId) {
+        return requireInstance(instanceId).getVadGateMode().name();
+    }
+
+    /** How much audio the loaded model looks at, in ms. */
+    public int getModelWindowMs(@NonNull String instanceId) {
+        return requireInstance(instanceId).getModelWindowMs();
+    }
+
+    /** 0 (default) = the required predictions in a row; ms > 0 = within ms of each other (0..5000). Use with
+     *  LOW_CPU / BALANCED detection modes only. Returns false while running. */
+    public boolean setBufferCountWindowMs(@NonNull String instanceId, int ms) {
+        KeyWordsDetection detector = requireInstance(instanceId);
+        synchronized (detector) {
+            return detector.setBufferCountWindowMs(ms);
+        }
+    }
+
+    public int getBufferCountWindowMs(@NonNull String instanceId) {
+        return requireInstance(instanceId).getBufferCountWindowMs();
     }
 
     /**

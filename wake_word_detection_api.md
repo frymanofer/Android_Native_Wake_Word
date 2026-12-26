@@ -152,7 +152,7 @@ api.stopKeywordDetectionExternal("main");
   silence. When speech starts, the second of audio before it is processed first, so the start of the wake
   word is not lost.
 - **Gate settings:** `setExternalVadGate(id, speechThreshold, hangoverMs, preRollMs)`. Defaults are 0.4 /
-  2500 / 1000. Lower the threshold if your input is quiet.
+  1250 / 960 (since library 1.0.22). Lower the threshold if your input is quiet.
 
 Rules:
 - The own-audio calls and `startKeywordDetection` (microphone) can't run at the same time on one instance.
@@ -160,6 +160,21 @@ Rules:
 - Don't call `pushAudio` / `detectOnce` on the UI thread: they run the models on the calling thread.
 
 ---
+
+## Detection settings (library 1.0.23)
+
+Change these while the detector is not listening (the mode setters return false while it runs). The defaults are the behaviour of earlier versions, except NS recovery, which is now on.
+
+| Setting | Call | Default | What it does |
+|---|---|---|---|
+| NS recovery | `setNSRecover(id, bool)` / `getNSRecover(id)` | **on** | Recovers wake words next to exact digital silence (after noise suppression, a gated or muted microphone, zero padding). Off gives exactly the earlier scores. |
+| Detection mode | `setDetectionMode(id, mode)` / `getDetectionMode(id)` | `LOW_CPU_DETECTION` | `BALANCED_CPU_DETECTION`, `DEEPER_DETECTION` and `DEEPEST_DETECTION` look closer for the wake word at about 2x / 4x / 8x the CPU (and fire falsely somewhat more often at the same threshold). |
+| VAD gate mode | `setVadGateMode(id, mode)` / `getVadGateMode(id)` | `GATE_RESET` | What the voice gate does when speech starts after a quiet period: `GATE_RESET` (reset at gate open), `GATE_HANGOVER_WINDOW` (long hangover: the gate stays open for the model's window after speech) or `GATE_KEEP_HISTORY` (keep recent audio: the quiet period up to the model's window is added before scoring starts). With speaker verification on, the replayed audio is scored like today. |
+| Model window | `getModelWindowMs(id)` | - | How much audio the loaded model looks at, in ms (read-only). |
+| Buffer-count window | `setBufferCountWindowMs(id, ms)` / `getBufferCountWindowMs(id)` | 0 | 0 = the required number of predictions in a row. A value in ms (up to 5000) = the required number of predictions above the threshold within that time. Use it with `LOW_CPU_DETECTION` or `BALANCED_CPU_DETECTION` only. |
+
+Recommended settings for streaming your own audio with the VAD gate: see
+[EXTERNAL_AUDIO_API.md](EXTERNAL_AUDIO_API.md#recommended-for-streaming-with-the-vad-gate).
 
 ## Dependencies
 - `com.davoice.keywordsdetection.keywordslibrary.KeyWordsDetection`

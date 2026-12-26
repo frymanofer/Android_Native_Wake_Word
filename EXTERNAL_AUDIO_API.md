@@ -103,9 +103,10 @@ api.stopKeywordDetectionExternal("main");
 **VAD gate (`useVadGate = true`).** A small voice-activity model checks every 80 ms frame, and the wake
 word models run only while someone is speaking. This saves most of the CPU in silence.
 - While no one speaks, the last second of audio is kept. When speech starts, that second is processed first,
-  so the start of the wake word is not lost.
+  so the start of the wake word is not lost (with `GATE_KEEP_HISTORY`: the whole quiet gap up to the model's
+  window, see "Detection settings").
 - Settings: `api.setExternalVadGate("main", speechThreshold, hangoverMs, preRollMs)`. Defaults are
-  0.4 / 2500 ms / 1000 ms. If your input level is low (very quiet speech may not open the gate), lower
+  0.4 / 1250 ms / 960 ms (since library 1.0.22). If your input level is low (very quiet speech may not open the gate), lower
   `speechThreshold`, for example to 0.3.
 - `api.isExternalVadGateActive("main")` returns true while the gate is working. It needs `layer1.dm`; without
   it, every frame is scored.
@@ -144,6 +145,44 @@ if (r.error == null && r.detected) {
 ```java
 api.destroyInstance("main");   // stops detection and releases the models
 ```
+
+## Detection settings (microphone and own audio, library 1.0.23)
+
+Change these while the detector is not listening (the mode setters return false while it runs). The defaults are the behaviour of earlier versions, except NS recovery, which is now on.
+
+| Setting | Call | Default | What it does |
+|---|---|---|---|
+| NS recovery | `setNSRecover(id, bool)` / `getNSRecover(id)` | **on** | Recovers wake words next to exact digital silence (after noise suppression, a gated or muted microphone, zero padding). Off gives exactly the earlier scores. |
+| Detection mode | `setDetectionMode(id, mode)` / `getDetectionMode(id)` | `LOW_CPU_DETECTION` | `BALANCED_CPU_DETECTION`, `DEEPER_DETECTION` and `DEEPEST_DETECTION` look closer for the wake word at about 2x / 4x / 8x the CPU (and fire falsely somewhat more often at the same threshold). |
+| VAD gate mode | `setVadGateMode(id, mode)` / `getVadGateMode(id)` | `GATE_RESET` | What the voice gate does when speech starts after a quiet period: `GATE_RESET` (reset at gate open), `GATE_HANGOVER_WINDOW` (long hangover: the gate stays open for the model's window after speech) or `GATE_KEEP_HISTORY` (keep recent audio: the quiet period up to the model's window is added before scoring starts). With speaker verification on, the replayed audio is scored like today. |
+| Model window | `getModelWindowMs(id)` | - | How much audio the loaded model looks at, in ms (read-only). |
+| Buffer-count window | `setBufferCountWindowMs(id, ms)` / `getBufferCountWindowMs(id)` | 0 | 0 = the required number of predictions in a row. A value in ms (up to 5000) = the required number of predictions above the threshold within that time. Use it with `LOW_CPU_DETECTION` or `BALANCED_CPU_DETECTION` only. |
+
+### Recommended for streaming with the VAD gate
+
+If a wake word is sometimes missed when it comes right after a pause, or it passes the threshold on single
+frames but not on two in a row, use these two settings (detection mode stays `LOW_CPU_DETECTION`):
+
+```java
+api.createInstanceMulti("main", models);
+api.setKeywordDetectionLicense("main", DAVOICE_LICENSE_KEY);
+
+api.setVadGateMode("main", "GATE_KEEP_HISTORY");   // keep the recent audio when speech starts again
+api.setBufferCountWindowMs("main", 500);           // 2 passing predictions within 500 ms (instead of 2 in a row)
+// NS recovery is on by default.
+
+api.startKeywordDetectionExternal("main", /* useVadGate = */ true);
+```
+
+- Set them after creating the instance and before `startKeywordDetectionExternal()`; they return false while
+  streaming runs (stop, change, start again).
+- In our tests (threshold 0.99, 2 predictions, 4096-sample blocks; 24 takes of a two-word wake word plus 39
+  clips that must not fire, and 83 minutes of noise and background speech): 23/24 with the defaults, 24/24
+  with these settings, no false detections.
+- CPU: the same per frame as the defaults. When the gate opens, the quiet audio before the speech (up to the
+  model's window, 3 s for a 28-frame model) is processed in one batch: one `pushAudio()` call then takes about
+  0.1–0.2 s longer.
+- Keep the buffer-count window off (0) with `DEEPER_DETECTION` / `DEEPEST_DETECTION`.
 
 ## Rules
 
