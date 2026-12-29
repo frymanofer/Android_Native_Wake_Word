@@ -111,6 +111,25 @@ And this to either your android/build.gradle or android/app/build.gradle dependi
    }
 ```
 
+## 32-bit Android devices
+
+The small library in `android_min_footprint` runs on both 64-bit (arm64-v8a) and 32-bit (armeabi-v7a) ARM devices, since
+version 1.0.14. The Java API is the same. The regular library in `android` is 64-bit only.
+
+Use `android_min_footprint` instead of `android`, with this dependency:
+
+```
+   dependencies {
+      implementation 'com.davoice:keyworddetection-lowfp:1.0.14'
+   }
+```
+
+If your app sets `abiFilters`, list both:
+
+```
+   ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+```
+
 ## Your app already owns the microphone?
 
 The wake word can also run on audio your app already captures (16 kHz, mono, 16-bit PCM), without opening

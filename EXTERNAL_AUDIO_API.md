@@ -42,7 +42,8 @@ There are two ways to use it:
    -keep class ai.onnxruntime.** { *; }
    ```
 
-The library needs Android 6.0 (API 23) or newer on arm64-v8a devices.
+The library needs Android 6.0 (API 23) or newer on arm64-v8a devices. For 32-bit (armeabi-v7a) devices, use the smaller
+library in `android_min_footprint`: see [32-bit Android devices](README.md#32-bit-android-devices).
 
 ## 2. Create the instance and set the license
 
